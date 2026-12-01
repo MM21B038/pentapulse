@@ -2,7 +2,8 @@ import sys
 import asyncio
 import logging
 from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
-from composer import Agent, Thread
+from composer import Agent, Thread, Parser
+from composer.parser import ParseError
 from composer.config import MCPClient
 from penta.agents.common import (
     llm, 
@@ -11,7 +12,6 @@ from penta.agents.common import (
     update_task, 
     update_chat_session
 )
-from penta.agents.tools import local_terminal
 from penta.skills.recon import recon_skill
 from penta.schemas import (
     Task, 
@@ -22,8 +22,8 @@ from penta.schemas import (
     CheckBreakReason,
 )
 from penta.enums import Status
-from penta.mcps import taskmanager_server, webagent_server, recon_server
-from penta.prompts import directory_discovery_agent_prompt, input_required
+from penta.mcps import taskmanager_server, webagent_server, kali_terminal_server
+from penta.prompts import DIRECTORY_DISCOVERY_AGENT_PROMPT, INPUT_REQUIRED
 from typing import Optional, cast
 
 logger = logging.getLogger(__name__)
@@ -36,14 +36,18 @@ if not logger.handlers:
 
 
 client = MCPClient(
-    servers=[taskmanager_server, recon_server, webagent_server],
+    servers=[taskmanager_server, kali_terminal_server, webagent_server],
 )
 
 tools = asyncio.run(client.get_tools()) or []
 
 agent = Agent(
     model=llm,
-    tools=tools + [local_terminal],
+    tools=tools,
+)
+
+parser = Parser(
+    model=llm,
     response_schema=CheckBreakReason,
 )
 
@@ -95,12 +99,18 @@ async def directory_discovery_agent(task: Task):
     )
     
     if thread is None:
-        thread = Thread()
+        thread = Thread(
+            compression_prompt= (
+                "compress the chat histroy into concise and relevant summary with stateful decision "
+                "and current state and from where to proceed next"
+            ),
+            compression_token_limit=28_000,
+        )
         thread.append(
             SystemMessage(
-                directory_discovery_agent_prompt.format(
+                DIRECTORY_DISCOVERY_AGENT_PROMPT.format(
                     skill=skill,
-                ) + input_required
+                ) + INPUT_REQUIRED
             )
         )
     thread.append(HumanMessage(content=task.query))
@@ -109,24 +119,36 @@ async def directory_discovery_agent(task: Task):
     if not isinstance(response, dict):
         raise TypeError(f"Expected structured output, got {type(response).__name__}")
 
-    parsed = cast(Optional[CheckBreakReason], response["parsed"])
-    if parsed is None:
+    thread.append(
+        HumanMessage("what's the status of final response?")
+    )
+    parsed_response = await parser.ainvoke(thread=thread)
+    if isinstance(ParseError, parsed_response):
         await update_task(task, event_queue, Part(
             status=Status.FAILED,
-            text=f"Parse error: {response['parsing_error']}",
+            text=f"Parse error: {parsed_response.error}",
         ))
-    elif parsed.status == "input_required":
-        await update_task(task, event_queue, Part(
-            status=Status.INPUT_REQUIRED,
-            text=parsed.model_dump_json(indent=4),
-        ))
+    elif isinstance(CheckBreakReason, parsed_response):
+        if parsed_response.status == "input_required":
+            await update_task(task, event_queue, Part(
+                status=Status.INPUT_REQUIRED,
+                text=parsed_response.model_dump_json(indent=4),
+            ))
+        else:
+            await update_task(
+                task,
+                event_queue,
+                Part(
+                    status=Status.COMPLETED,
+                    text=str(response.content) if isinstance(response, AIMessage) else "Error AIMessage not recieved"
+                )
+            )
     else:
-        response = list(thread)[-1]
         await update_task(
-            task, 
-            event_queue, 
+            task,
+            event_queue,
             Part(
-                status=Status.COMPLETED,
+                status=Status.FAILED,
                 text=str(response.content) if isinstance(response, AIMessage) else "Error AIMessage not recieved"
             )
         )

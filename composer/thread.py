@@ -1,11 +1,16 @@
-from langchain_core.messages import HumanMessage, SystemMessage, AIMessage, ToolMessage
-from typing import List, Union, Optional
-import tiktoken
 import json
-from composer.rules import ToolHideRule, AutoToolHideRule
+import base64
+from typing import List, Optional, Union
 from pathlib import Path
+from langchain_core.messages import HumanMessage, SystemMessage, AIMessage, ToolMessage
+import tiktoken
 from dotenv import load_dotenv
+from composer.rules import ToolHideRule, AutoToolHideRule
 load_dotenv()
+
+def encode_image(image_path):
+    with open(image_path, "rb") as image_file:
+        return base64.b64encode(image_file.read()).decode("utf-8")
 
 class Thread:
     messages: List[Union[AIMessage, HumanMessage, ToolMessage, SystemMessage]]
@@ -169,6 +174,28 @@ class Thread:
         else:
             self.messages.append(message)
 
+    def attach(self, path: Union[str, Path], msg: Optional[str] = None):
+
+        if isinstance(path, str):
+            path = Path(path)
+        if not path.exists():
+            raise FileNotFoundError(f"File not found: {path}")
+        content = []
+        if msg is not None:
+            content.append({"type": "text", "text": msg})
+        content.append(
+            {
+                "type": "image_url",
+                "image_url": {"url": f"data:image/jpeg;base64,{encode_image(path)}"},
+            }
+        )
+
+        self.append(
+            HumanMessage(
+                content=content
+            )
+        )
+
     def save_tool_result(self, message: ToolMessage) -> bool:
         try:
             content = message.content
@@ -253,5 +280,3 @@ class Thread:
     def __copy__(self):
         new_instance = Thread()
         return new_instance
-    
-        

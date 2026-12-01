@@ -1,3 +1,7 @@
+"""
+MCP Servers Configurations
+"""
+
 from composer.config import Server
 from composer.enum import ServerTransport
 
@@ -13,9 +17,8 @@ webagent_server = Server(
     url="http://localhost:3333/mcp",
 )
 
-recon_server = Server(
-    name="recon",
-    transport=ServerTransport.STDIO,
-    command="docker",
-    args=["run", "--network=host", "-i", "--rm", "cyberillo/kali-mcp-server:latest"],
+kali_terminal_server = Server(
+    name="kaliterminal",
+    transport=ServerTransport.HTTP,
+    url="http://localhost:8010/mcp",
 )

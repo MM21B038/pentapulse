@@ -121,8 +121,8 @@ async def update_chat_session(task: Task, thread: Thread):
     )
 
 llm = LLM(
-    provider=LLMProvider.OPENAI,
-    model=os.getenv("LLM", "gpt-5.4-mini"),
-    # base_url=os.getenv("BASE_URL", "http://localhost:5050/gateway/mlflow/v1"),
+    provider=LLMProvider(os.getenv("PROVIDER", "ollama")),
+    model=os.getenv("LLM", "gemma4:12b"),
     api_key=os.getenv("API_KEY", "************"),
+    reasoning=True,
 )

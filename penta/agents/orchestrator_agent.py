@@ -7,8 +7,8 @@ from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
 from composer import Agent, Thread
 from composer.config import MCPClient
 from penta.prompts import (
-    orchestrator_prompt,
-    a2a_channel_protocol
+    ORCHESTRATOR_PROMPT,
+    A2A_CHANNEL_PROTOCOL
 )
 from penta.agents.common import (
     llm, 
@@ -74,11 +74,11 @@ async def run_orchestrator(task: Task):
         )
     )
 
-    sys = orchestrator_prompt.format(
+    system = ORCHESTRATOR_PROMPT.format(
         skill=skill,
     )
-    sys += a2a_channel_protocol
-    sys += await get_structured_agent_cards_info(
+    system += A2A_CHANNEL_PROTOCOL
+    system += await get_structured_agent_cards_info(
         [
             directory_discovery_agent_card, 
             form_discovery_agent_card,
@@ -87,10 +87,16 @@ async def run_orchestrator(task: Task):
     )
     
     if thread is None:
-        thread = Thread()
+        thread = Thread(
+            compression_prompt= (
+                "compress the chat histroy into concise and relevant summary with stateful decision "
+                "and current state and from where to proceed next"
+            ),
+            compression_token_limit=28_000,
+        )
         thread.append(
             SystemMessage(
-                sys
+                system
             )
         )
     thread.append(HumanMessage(content=task.query))
