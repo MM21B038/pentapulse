@@ -203,17 +203,20 @@ class Thread:
 
     def _format_json_with_structured(self, data: dict, level: Optional[int] = 0) -> str:
         NEWLINE = "\n"
-        SPACE = " "
+        SPACE = " "*4
+        COL = ":"
         content = ""
         for key, val in data.items():
-            if isinstance(dict, val):
+            if isinstance(val, dict):
                 level += 1
-                content += NEWLINE + SPACE*level + key
+                content += NEWLINE + SPACE*level + str(key) + COL
                 content += self._format_json_with_structured(val, level=level)
                 level -= 1
             else:
-                content += NEWLINE + SPACE*level + key
-                content += NEWLINE + SPACE*level + val
+                content += NEWLINE + SPACE*level + str(key) + COL
+                lines = str(val).split(NEWLINE)
+                for line in lines:
+                    content += NEWLINE + SPACE*level + line
             content += NEWLINE
         return content
 
