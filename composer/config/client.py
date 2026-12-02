@@ -1,11 +1,18 @@
-from langchain_mcp_adapters.client import MultiServerMCPClient
+"""
+MCP client Module
+"""
+
 from typing import List, Optional, Dict, Any, Union
+from langchain_mcp_adapters.client import MultiServerMCPClient
 from composer.config.server import Server, DuplicateValueError
 
 
 class MCPClient:
+    """
+    mcp client module configurations
+    """
     client: Optional[MultiServerMCPClient]
-    
+
     def __init__(
         self,
         servers: Union[List[Server], Server]
@@ -15,6 +22,9 @@ class MCPClient:
         self.client = None
 
     def connect(self):
+        """
+        connect with servers
+        """
         servers = {}
         for server in self.servers:
             if server.name in servers:
@@ -24,6 +34,9 @@ class MCPClient:
         self.client = MultiServerMCPClient(servers)
 
     def append(self, server: Server):
+        """
+        append new server with cheching duplicate named server addition
+        """
         if server.name in self.names:
             return DuplicateValueError(f"server with name {server.name} already there")
         self.servers.append(server)
@@ -34,15 +47,29 @@ class MCPClient:
             self.connect()
 
     async def get_tools(self):
+        """
+        list all tools with prefix based allowed modifications
+        """
         self._ensure_connected()
 
         if self.client is None:
             return
         
-        return await self.client.get_tools() or []
-        
+        combined_tools = []
+        for server in self.servers:
+            tools = await self.client.get_tools(server_name=server.name) or []
+            if server.prefix is not None:
+                prefix = server.name if server.prefix == "name" else server.custom_prefix or server.name
+                for tool in tools:
+                    tool.name = prefix + "_" + tool.name
+            combined_tools.extend(tools)
+
+        return combined_tools
 
     async def list_prompts(self, server_name: str):
+        """
+        list prompts
+        """
         self._ensure_connected()
 
         if self.client is None:
@@ -54,6 +81,9 @@ class MCPClient:
         return result.prompts or []
 
     async def list_resources(self, server_name: str):
+        """
+        list resources
+        """
         self._ensure_connected()
 
         if self.client is None:
@@ -70,6 +100,9 @@ class MCPClient:
         prompt_name: str,
         arguments: Optional[Dict[str, Any]] = None
     ):
+        """
+        fetch prompt
+        """
         self._ensure_connected()
 
         if self.client is None:
@@ -81,11 +114,14 @@ class MCPClient:
             arguments=arguments
         )
 
-    async def get_resources(
+    async def get_resource(
         self,
         server_name: Optional[str] = None,
         uris: Optional[Union[str, List[str]]] = None
     ):
+        """
+        fetch resource
+        """
         self._ensure_connected()
 
         if self.client is None:

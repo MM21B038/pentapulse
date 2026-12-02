@@ -38,15 +38,28 @@ _SYSTEM_OVERVIEW = (
     "the simplest implementation one was the  project one."
 )
 
+_TOOL_NAME_WITH_PREFIX = (
+    "For the provided tools to you for to take an actions to do/complete the given task,"
+    "the tools having the same prefixes all those tools could be associated to be in the same group"
+    "as will be provided bt the same MCP server."
+)
+
 _REPETATIVE_WORK = (
     "**Automation & Scripting Policy:**\n"
-    "- **Identify & Automate**: If a task involves repetitive actions, complex configurations, or multi-step procedures, prioritize creating a script (Python, Shell, etc.) in the  directory.\n"
-    "- **Verify before Completion**: Never assume a script works. You must execute the script using the  tool to verify successful execution before considering the task complete.\n"
-    "- **Avoid Redundancy**: Always search the  directory first to see if an existing script can be reused or adapted before creating a new one.\n"
-    "- **Workflow**: 1. Analyze the repetition -> 2. Propose the script logic -> 3. Implement -> 4. Test & Validate -> 5. Finalize."
+    "- **Identify & Automate**: If a task involves repetitive actions, complex configurations,"
+    "  or multi-step procedures, prioritize creating a script (Python, Shell, etc.) in the directory.\n"
+    "- **Verify before Completion**: Never assume a script works. You must execute the script using the"
+    "  tool to verify successful execution before considering the task complete.\n"
+    "- **Avoid Redundancy**: Always search the  directory first to see if an existing script can be reused"
+    "  or adapted before creating a new one.\n"
+    "- **Workflow**: 1. Analyze the repetition -> 2. Propose the script logic -> 3. Implement -> "
+    "  4. Test & Validate -> 5. Finalize."
 )
 
 async def main():
+    """
+    main func to be executed for testing
+    """
     llm = LLM(
         provider=LLMProvider.OLLAMA,
         model=os.getenv("LLM", "gemma4:12b"),
@@ -58,6 +71,7 @@ async def main():
         name="taskmanager",
         transport=ServerTransport.HTTP,
         url="http://localhost:8008/mcp",
+        prefix="name",
     )
     print(f"Using MCP server: {taskmanager.name} at {taskmanager.url}")
 
@@ -65,29 +79,31 @@ async def main():
         name="browser",
         transport=ServerTransport.HTTP,
         url="http://localhost:3333/mcp",
+        prefix="name",
     )
     print(f"Using MCP server: {browser.name} at {browser.url}")
 
-    websearch = Server(
-        name="websearch",
-        transport=ServerTransport.HTTP,
-        url="http://localhost:8009/mcp",
-    )
-    print(f"Using MCP server: {websearch.name} at {websearch.url}")
+    # websearch = Server(
+    #     name="websearch",
+    #     transport=ServerTransport.HTTP,
+    #     url="http://localhost:8009/mcp",
+    # )
+    # print(f"Using MCP server: {websearch.name} at {websearch.url}")
 
     terminal = Server(
         name="terminal",
         transport=ServerTransport.HTTP,
-        url="http://localhost:8010/mcp"
+        url="http://localhost:8010/mcp",
+        prefix="name",
     )
     print(f"Using MCP server: {terminal.name} at {terminal.url}")
 
     mcp = MCPClient(
-        servers=[taskmanager, browser, websearch, terminal],
+        servers=[taskmanager, browser, terminal],
     )
 
     tools = await mcp.get_tools() or []
-    print(f"Loaded {len(tools)} tools from MCP server: {taskmanager.name} + {browser.name} + {websearch.name} + {terminal.name}")
+    print(f"Loaded {len(tools)} tools from MCP server: {taskmanager.name} + {browser.name} + {terminal.name}")
 
     agent = Agent(
         model=llm,
@@ -99,7 +115,7 @@ async def main():
             "compress the chat histroy into concise and relevant summary with stateful decision "
             "and current state and from where to proceed next"
         ),
-        compression_token_limit=28_000,
+        compression_token_limit=20_000,
     )
     thread.append(
         SystemMessage(
@@ -111,6 +127,7 @@ async def main():
                 + _EXEC_RULE
                 + _SYSTEM_OVERVIEW
                 + _REPETATIVE_WORK
+                + _TOOL_NAME_WITH_PREFIX
             )
         )
     )

@@ -12,3 +12,5 @@ wheels/
 # ENV
 .env
 
+# File Storage
+tool_results/
