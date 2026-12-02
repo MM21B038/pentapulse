@@ -80,14 +80,17 @@ class Agent:
                 )
                 logger.info("Provided wrong tool name %s, it could be %s", name, best_match)
                 return f"Wrong tool name provided, Did you mean: `{best_match}`? If yes use this without and extra prefix or suffix"
+            
             result = await self.tool_map[name].ainvoke(args)
             logger.info("Invoked tool: %s completed successfully", name)
+        
         except (ValueError, KeyError, TimeoutError, KeyboardInterrupt) as e:
             result = f"Error: {e}"
             logger.info("Invoked tool: %s completed with error: %s", name, e)
+
         if isinstance(result, dict):
-            result = json.dumps(result, indent=2, ensure_ascii=False)
-        if not isinstance(result, str):
+            result = json.dumps(result, indent=2)
+        else:
             result = str(result)
         return result
 

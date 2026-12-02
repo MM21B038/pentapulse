@@ -171,6 +171,11 @@ class Thread:
                 new_thread.append(root[0])
             new_thread.append(HumanMessage(compression_report)) 
             self = new_thread
+        elif token_usuage + self.calculate_tokens(content=message.content) > self.compression_token_limit:
+            self.messages.append(message)
+            m = self[-1]
+            self.save_tool_result(m)
+            m.content = f"This tool call result has been collapsed due to token size constraints.\n tool call id {m.tool_call_id}. use the ID to retrive this tool result using collapsed_tool_result"
         else:
             self.messages.append(message)
 
@@ -196,11 +201,27 @@ class Thread:
             )
         )
 
+    def _format_json_with_structured(self, data: dict, level: Optional[int] = 0) -> str:
+        NEWLINE = "\n"
+        SPACE = " "
+        content = ""
+        for key, val in data.items():
+            if isinstance(dict, val):
+                level += 1
+                content += NEWLINE + SPACE*level + key
+                content += self._format_json_with_structured(val, level=level)
+                level -= 1
+            else:
+                content += NEWLINE + SPACE*level + key
+                content += NEWLINE + SPACE*level + val
+            content += NEWLINE
+        return content
+
     def save_tool_result(self, message: ToolMessage) -> bool:
         try:
             content = message.content
             if isinstance(content, dict):
-                content = json.dumps(content)
+                content = self._format_json_with_structured(content)
             else:
                 content = str(content)
             with open(self.path / str(message.tool_call_id), "w", encoding="utf-8") as f:
